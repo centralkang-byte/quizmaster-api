@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Digit Recognizer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #1a1a2e;
+            color: #eee;
+            font-family: sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            text-align: center;
+        }
+
+        h1 {
+            margin-bottom: 24px;
+            font-size: 1.8rem;
+        }
+
+        canvas {
+            border: 2px solid #333;
+            border-radius: 8px;
+            cursor: crosshair;
+            display: block;
+            margin: 0 auto 20px;
+            touch-action: none;
+        }
+
+        .buttons {
+            display: flex;
+            justify-content: center;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        button {
+            padding: 12px 32px;
+            font-size: 1rem;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            color: #fff;
+            transition: opacity 0.2s;
+        }
+
+        button:hover {
+            opacity: 0.85;
+        }
+
+        #predictBtn {
+            background: #4361ee;
+        }
+
+        #clearBtn {
+            background: #555;
+        }
+
+        #result {
+            min-height: 80px;
+        }
+
+        .digit-display {
+            font-size: 3rem;
+            font-weight: bold;
+            color: #4cc9f0;
+        }
+
+        .confidence-display {
+            font-size: 1.1rem;
+            color: #aaa;
+            margin-top: 4px;
+        }
+
+        .message {
+            font-size: 1.1rem;
+            color: #f7b731;
+        }
+
+        .error-message {
+            font-size: 1.1rem;
+            color: #e74c3c;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Draw a Digit (0-9)</h1>
+        <canvas id="canvas" width="280" height="280"></canvas>
+        <div class="buttons">
+            <button id="predictBtn">Predict</button>
+            <button id="clearBtn">Clear</button>
+        </div>
+        <div id="result"></div>
+    </div>
+
+    <script>
+        (function () {
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+            const resultDiv = document.getElementById('result');
+            let drawing = false;
+
+            // Initialize canvas with black background
+            function clearCanvas() {
+                ctx.fillStyle = '#000';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+
+            clearCanvas();
+
+            // Configure stroke
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 15;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            // --- Drawing helpers ---
+            function getMousePos(e) {
+                const rect = canvas.getBoundingClientRect();
+                return {
+                    x: e.clientX - rect.left,
+                    y: e.clientY - rect.top
+                };
+            }
+
+            function getTouchPos(e) {
+                const rect = canvas.getBoundingClientRect();
+                const touch = e.touches[0];
+                return {
+                    x: touch.clientX - rect.left,
+                    y: touch.clientY - rect.top
+                };
+            }
+
+            function startDraw(pos) {
+                drawing = true;
+                ctx.beginPath();
+                ctx.moveTo(pos.x, pos.y);
+            }
+
+            function draw(pos) {
+                if (!drawing) return;
+                ctx.lineTo(pos.x, pos.y);
+                ctx.stroke();
+            }
+
+            function stopDraw() {
+                drawing = false;
+                ctx.beginPath();
+            }
+
+            // --- Mouse events ---
+            canvas.addEventListener('mousedown', function (e) {
+                startDraw(getMousePos(e));
+            });
+
+            canvas.addEventListener('mousemove', function (e) {
+                draw(getMousePos(e));
+            });
+
+            canvas.addEventListener('mouseup', stopDraw);
+            canvas.addEventListener('mouseleave', stopDraw);
+
+            // --- Touch events ---
+            canvas.addEventListener('touchstart', function (e) {
+                e.preventDefault();
+                startDraw(getTouchPos(e));
+            });
+
+            canvas.addEventListener('touchmove', function (e) {
+                e.preventDefault();
+                draw(getTouchPos(e));
+            });
+
+            canvas.addEventListener('touchend', function (e) {
+                e.preventDefault();
+                stopDraw();
+            });
+
+            // --- Check if canvas is blank (all black) ---
+            function isCanvasBlank() {
+                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const data = imageData.data;
+                for (let i = 0; i < data.length; i += 4) {
+                    // Check if any pixel has non-zero R, G, or B
+                    if (data[i] > 0 || data[i + 1] > 0 || data[i + 2] > 0) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            // --- Clear result display using safe DOM methods ---
+            function clearResult() {
+                while (resultDiv.firstChild) {
+                    resultDiv.removeChild(resultDiv.firstChild);
+                }
+            }
+
+            function showMessage(text, className) {
+                clearResult();
+                const p = document.createElement('p');
+                p.className = className;
+                p.textContent = text;
+                resultDiv.appendChild(p);
+            }
+
+            function showPrediction(digit, confidence) {
+                clearResult();
+
+                const digitEl = document.createElement('div');
+                digitEl.className = 'digit-display';
+                digitEl.textContent = digit;
+                resultDiv.appendChild(digitEl);
+
+                const confEl = document.createElement('div');
+                confEl.className = 'confidence-display';
+                confEl.textContent = 'Confidence: ' + (confidence * 100).toFixed(1) + '%';
+                resultDiv.appendChild(confEl);
+            }
+
+            // --- Button handlers ---
+            document.getElementById('clearBtn').addEventListener('click', function () {
+                clearCanvas();
+                clearResult();
+            });
+
+            document.getElementById('predictBtn').addEventListener('click', async function () {
+                if (isCanvasBlank()) {
+                    showMessage('Please draw a digit first!', 'message');
+                    return;
+                }
+
+                showMessage('Predicting...', 'message');
+
+                const dataURL = canvas.toDataURL('image/png');
+
+                try {
+                    const response = await fetch('/predict', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({ image: dataURL })
+                    });
+
+                    if (!response.ok) {
+                        showMessage('Error connecting to server.', 'error-message');
+                        return;
+                    }
+
+                    const result = await response.json();
+                    showPrediction(result.digit, result.confidence);
+                } catch (err) {
+                    showMessage('Error connecting to server.', 'error-message');
+                }
+            });
+        })();
+    </script>
+</body>
+</html>

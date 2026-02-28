@@ -1,0 +1,5 @@
+flask==3.1.*
+tensorflow==2.18.*
+numpy
+Pillow
+gunicorn
